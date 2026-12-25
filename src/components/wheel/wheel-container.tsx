@@ -1,7 +1,7 @@
 'use client';
 
 import type { JSX } from 'react';
-import { useCallback, useState, useMemo, useRef, useEffect } from 'react';
+import { useCallback, useState, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { WheelControls } from './wheel-controls';
 import { WheelManagement } from './wheel-management';
@@ -15,7 +15,6 @@ import { Separator } from '@/components/ui/separator';
 import { useWheel } from '@/hooks/use-wheel';
 import { useTwitchChat } from '@/hooks/use-twitch-chat';
 import { useWheelSettings } from '@/hooks/use-wheel-settings';
-import { useWheelMetadata } from '@/hooks/use-wheel-metadata';
 import { useAudio } from '@/hooks/use-audio';
 import { Users, Wifi, WifiOff, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -25,7 +24,6 @@ interface WheelContainerProps {
   readonly settingsOpen?: boolean;
   readonly setSettingsOpen?: (open: boolean) => void;
   readonly onSpinningChange?: (spinning: boolean) => void;
-  readonly onTitleChange?: (title: string) => void;
 }
 
 /**
@@ -67,7 +65,6 @@ export function WheelContainer({
   settingsOpen: externalSettingsOpen,
   setSettingsOpen: externalSetSettingsOpen,
   onSpinningChange,
-  onTitleChange 
 }: WheelContainerProps): JSX.Element {
   const {
     status,
@@ -81,9 +78,7 @@ export function WheelContainer({
     setParticipants,
   } = useWheel();
 
-  // Settings and metadata hooks
   const { settings, updateSettings } = useWheelSettings();
-  const { metadata } = useWheelMetadata();
 
   // Audio hook
   const { playTick, playWin } = useAudio({ volume: settings.volume });
@@ -93,13 +88,6 @@ export function WheelContainer({
   const settingsOpen = externalSettingsOpen ?? internalSettingsOpen;
   const setSettingsOpen = externalSetSettingsOpen ?? setInternalSettingsOpen;
 
-  // Sync title with parent component
-  useEffect(() => {
-    if (onTitleChange) {
-      onTitleChange(metadata.title);
-    }
-  }, [metadata.title, onTitleChange]);
-  
   const [winnerDialogOpen, setWinnerDialogOpen] = useState(false);
   const [winnerName, setWinnerName] = useState('');
   const [isSpinning, setIsSpinningState] = useState(false);

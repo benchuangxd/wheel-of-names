@@ -43,7 +43,11 @@ declare module 'spin-wheel' {
     rotation: number;
     isSpinning: boolean;
     items: WheelItem[];
+    borderColor: string;
+    lineColor: string;
+    itemBackgroundColors: string[];
 
+    getCurrentIndex(): number;
     init(props?: WheelProps): void;
     spin(rotationSpeed?: number): void;
     spinTo(
