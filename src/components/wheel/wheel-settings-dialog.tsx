@@ -23,6 +23,29 @@ interface WheelSettingsDialogProps {
   readonly onSettingsChange: (settings: WheelSettings) => void;
 }
 
+interface SliderMarksProps {
+  readonly min: number;
+  readonly max: number;
+  readonly marks: readonly number[];
+}
+
+/** Numbers under a slider. The side margin is half the thumb, so each lines up with its center. */
+function SliderMarks({ min, max, marks }: SliderMarksProps): JSX.Element {
+  return (
+    <div aria-hidden="true" className="relative mx-2 h-4 text-xs text-muted-foreground tabular-nums">
+      {marks.map((mark) => (
+        <span
+          key={mark}
+          className="absolute -translate-x-1/2"
+          style={{ left: `${((mark - min) / (max - min)) * 100}%` }}
+        >
+          {mark}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function WheelSettingsDialog({
   open,
   onOpenChange,
@@ -87,6 +110,7 @@ export function WheelSettingsDialog({
                 }
               }}
             />
+            <SliderMarks min={0} max={100} marks={[0, 20, 40, 60, 80, 100]} />
           </div>
 
           {/* Spin Time Slider */}
@@ -110,6 +134,7 @@ export function WheelSettingsDialog({
                 }
               }}
             />
+            <SliderMarks min={1} max={30} marks={[1, 5, 10, 15, 20, 25, 30]} />
           </div>
 
           {/* Max Visible Slider */}
@@ -133,6 +158,7 @@ export function WheelSettingsDialog({
                 }
               }}
             />
+            <SliderMarks min={1} max={200} marks={[1, 50, 100, 150, 200]} />
           </div>
         </div>
 
