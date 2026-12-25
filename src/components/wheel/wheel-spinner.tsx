@@ -5,6 +5,7 @@ import { useRef, useEffect, useCallback, useState } from 'react';
 import { useTheme } from 'next-themes';
 import type { Wheel as SpinWheel, WheelItem } from 'spin-wheel';
 import { WHEEL_COLORS } from '@/config/constants';
+import { pickWinner } from '@/lib/pick-winner';
 import {
   getLabelSize,
   getRestingRotation,
@@ -14,7 +15,10 @@ import {
 } from '@/lib/wheel-geometry';
 
 interface WheelSpinnerProps {
+  /** Names to show on the wheel. */
   readonly participants: readonly string[];
+  /** Everyone who can win, including names that don't fit on the wheel. */
+  readonly entries: readonly string[];
   readonly onSpinStart?: () => void;
   readonly onSpinEnd: (winner: string) => void;
   readonly onSegmentChange?: () => void;
@@ -41,6 +45,7 @@ async function waitForFont(fontFamily: string): Promise<void> {
 
 export function WheelSpinner({
   participants: latestParticipants,
+  entries,
   onSpinStart,
   onSpinEnd,
   onSegmentChange,
@@ -52,7 +57,11 @@ export function WheelSpinner({
   // The names on the wheel stay fixed during a spin; list changes show once it ends
   const [spinParticipants, setSpinParticipants] = useState<readonly string[] | null>(null);
   const isSpinning = spinParticipants !== null;
-  const participants = spinParticipants ?? latestParticipants;
+  // Keeps a winner that was added for a spin on the wheel until the list changes
+  const [lastSpin, setLastSpin] = useState({ from: latestParticipants, names: latestParticipants });
+  const restingParticipants =
+    lastSpin.from === latestParticipants ? lastSpin.names : latestParticipants;
+  const participants = spinParticipants ?? restingParticipants;
   const [mounted, setMounted] = useState(false);
   const winnerIndexRef = useRef<number>(0);
   const safetyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -128,16 +137,15 @@ export function WheelSpinner({
     if (isSpinning || participants.length === 0 || !wheelRef.current) return;
 
     isSpinningRef.current = true;
-    setSpinParticipants(participants);
+    const { visible, index: winnerIndex } = pickWinner(entries, participants);
+    winnerIndexRef.current = winnerIndex;
+    setSpinParticipants(visible);
+    setLastSpin({ from: latestParticipants, names: visible });
     onSpinStart?.();
 
     // Reset tick tracking
     lastTickIndexRef.current = -1;
     lastTickTimeRef.current = 0;
-
-    // Select random winner
-    const winnerIndex = Math.floor(Math.random() * participants.length);
-    winnerIndexRef.current = winnerIndex;
 
     // Calculate spin duration in milliseconds
     const duration = Math.max(spinDuration * 1000, 1000); // Min 1 second
@@ -174,7 +182,7 @@ export function WheelSpinner({
       }
     }, duration + 100); // Add 100ms buffer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSpinning, participants, onSpinStart, spinDuration, pollCurrentIndex]);
+  }, [isSpinning, participants, latestParticipants, entries, onSpinStart, spinDuration, pollCurrentIndex]);
 
   // Update the existing wheel, so it keeps its position when names or theme change
   useEffect(() => {
