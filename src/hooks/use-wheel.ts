@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useLocalStorage } from './use-local-storage';
 import { STORAGE_KEYS, MAX_PARTICIPANTS } from '@/config/constants';
-import type { WheelStatus, UseWheelReturn } from '@/types/wheel';
+import type { AddParticipantResult, WheelStatus, UseWheelReturn } from '@/types/wheel';
 
 export function useWheel(): UseWheelReturn {
   const [status, setStatus] = useState<WheelStatus>('closed');
@@ -29,15 +29,24 @@ export function useWheel(): UseWheelReturn {
   }, [clearParticipants]);
 
   const addParticipant = useCallback(
-    (name: string): void => {
+    (name: string): AddParticipantResult => {
       const trimmedName = name.trim();
-      if (!trimmedName) return;
-      
+      if (!trimmedName) return 'invalid';
+
+      let result: AddParticipantResult = 'added';
+      // setStoredParticipants runs this updater synchronously, so result is set before we return
       setStoredParticipants((prev) => {
-        if (prev.includes(trimmedName)) return prev;
-        if (prev.length >= MAX_PARTICIPANTS) return prev;
+        if (prev.includes(trimmedName)) {
+          result = 'duplicate';
+          return prev;
+        }
+        if (prev.length >= MAX_PARTICIPANTS) {
+          result = 'full';
+          return prev;
+        }
         return [...prev, trimmedName];
       });
+      return result;
     },
     [setStoredParticipants]
   );
