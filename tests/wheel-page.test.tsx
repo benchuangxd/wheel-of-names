@@ -57,7 +57,7 @@ test('a viewer joining mid-spin appears on the wheel only after it stops', async
   await act(async () => comfy.onCommand('streamer', 'openwheel', '', BROADCASTER));
   await act(async () => comfy.onCommand('c', 'join', '', VIEWER));
   await settle();
-  expect(FakeWheel.all.at(-1)).toBe(wheel);
+  expect(wheel.items.map((item) => item.label)).toEqual(['a', 'b']);
 
   await finishSpin(wheel);
   expect(screen.getByText(/We Have a Winner/)).toBeTruthy();
