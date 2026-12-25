@@ -1,26 +1,7 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { MAX_PARTICIPANTS, STORAGE_KEYS } from '@/config/constants';
-
-const VIEWER = { broadcaster: false, mod: false, subscriber: false, vip: false };
-const BROADCASTER = { ...VIEWER, broadcaster: true };
-
-type OnCommand = (user: string, command: string, message: string, flags: typeof VIEWER) => void;
-
-const comfy = {
-  Init: mock((_channel: string): void => {}),
-  Disconnect: mock((): void => {}),
-  onCommand: ((): void => {}) as OnCommand,
-};
-const toast = {
-  success: mock((_message: string): void => {}),
-  error: mock((_message: string): void => {}),
-  info: mock((_message: string): void => {}),
-};
-
-mock.module('comfy.js', () => ({ default: comfy }));
-mock.module('sonner', () => ({ toast }));
-mock.module('spin-wheel', () => ({ Wheel: class {} }));
+import { BROADCASTER, comfy, toast, VIEWER } from './fakes';
 
 const { act, cleanup, render } = await import('@testing-library/react');
 const { WheelContainer } = await import('@/components/wheel/wheel-container');

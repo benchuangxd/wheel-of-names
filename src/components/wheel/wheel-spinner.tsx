@@ -3,6 +3,7 @@
 import type { JSX } from 'react';
 import { useRef, useEffect, useCallback, useState } from 'react';
 import { useTheme } from 'next-themes';
+import type { Wheel as SpinWheel } from 'spin-wheel';
 import { WHEEL_COLORS } from '@/config/constants';
 
 interface WheelSpinnerProps {
@@ -13,17 +14,30 @@ interface WheelSpinnerProps {
   readonly spinDuration?: number;
 }
 
+function getWheelTheme(isDark: boolean): {
+  readonly colors: readonly string[];
+  readonly borderColor: string;
+  readonly lineColor: string;
+} {
+  return isDark
+    ? { colors: WHEEL_COLORS.dark, borderColor: '#374151', lineColor: 'rgba(255,255,255,0.1)' }
+    : { colors: WHEEL_COLORS.light, borderColor: '#e5e7eb', lineColor: 'rgba(0,0,0,0.1)' };
+}
+
 export function WheelSpinner({
-  participants,
+  participants: latestParticipants,
   onSpinStart,
   onSpinEnd,
   onSegmentChange,
   spinDuration = 10,
 }: WheelSpinnerProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
-  const wheelRef = useRef<unknown>(null);
+  const wheelRef = useRef<SpinWheel | null>(null);
   const { resolvedTheme } = useTheme();
-  const [isSpinning, setIsSpinning] = useState(false);
+  // The names on the wheel stay fixed during a spin; list changes show once it ends
+  const [spinParticipants, setSpinParticipants] = useState<readonly string[] | null>(null);
+  const isSpinning = spinParticipants !== null;
+  const participants = spinParticipants ?? latestParticipants;
   const [mounted, setMounted] = useState(false);
   const winnerIndexRef = useRef<number>(0);
   const safetyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -32,8 +46,8 @@ export function WheelSpinner({
   const isSpinningRef = useRef<boolean>(false);
   const lastTickTimeRef = useRef<number>(0);
 
-  // Get colors based on theme
-  const colors = resolvedTheme === 'dark' ? WHEEL_COLORS.dark : WHEEL_COLORS.light;
+  const isDark = resolvedTheme === 'dark';
+  const isDarkRef = useRef(isDark);
 
   // Handle internal spin start
   const handleSpinStartInternal = useCallback((): void => {
@@ -52,8 +66,7 @@ export function WheelSpinner({
       return;
     }
 
-    const wheel = wheelRef.current as { getCurrentIndex: () => number };
-    const currentIndex = wheel.getCurrentIndex();
+    const currentIndex = wheelRef.current.getCurrentIndex();
     const now = Date.now();
     const timeSinceLastTick = now - lastTickTimeRef.current;
 
@@ -81,19 +94,25 @@ export function WheelSpinner({
       animationFrameRef.current = null;
     }
     isSpinningRef.current = false;
-    setIsSpinning(false);
+    setSpinParticipants(null);
     const winner = participants[winnerIndexRef.current];
     if (winner) {
       onSpinEnd(winner);
     }
   }, [participants, onSpinEnd]);
 
+  // Let the wheel call the newest handler without being rebuilt when it changes
+  const handleSpinEndRef = useRef(handleSpinEnd);
+  useEffect(() => {
+    handleSpinEndRef.current = handleSpinEnd;
+  }, [handleSpinEnd]);
+
   // Handle click to spin
   const handleSpin = useCallback((): void => {
     if (isSpinning || participants.length === 0 || !wheelRef.current) return;
 
     isSpinningRef.current = true;
-    setIsSpinning(true);
+    setSpinParticipants(participants);
     onSpinStart?.();
 
     // Reset tick tracking
@@ -112,18 +131,6 @@ export function WheelSpinner({
     // Use exponential scaling to ensure wheel keeps spinning for full duration
     const revolutions = Math.floor(5 + (spinDuration * 1.2));
 
-    // Get the wheel instance and spin to the winner
-    const wheel = wheelRef.current as {
-      spinToItem: (
-        index: number,
-        duration: number,
-        spinToCenter: boolean,
-        revolutions: number,
-        direction: number,
-        easingFunction?: (t: number) => number
-      ) => void;
-    };
-
     // Easing function for very fast start and dramatic slowdown
     // Use moderate power to ensure wheel spins for full duration
     // Power 3-4 for balance between fast start and filling the time
@@ -131,7 +138,7 @@ export function WheelSpinner({
     const easeOut = (t: number): number => 1 - Math.pow(1 - t, power);
 
     // Spin to the winner (index, duration, spinToCenter, revolutions, direction, easing)
-    wheel.spinToItem(winnerIndex, duration, true, revolutions, 1, easeOut);
+    wheelRef.current.spinToItem(winnerIndex, duration, true, revolutions, 1, easeOut);
 
     // Start polling current index for tick sounds
     pollCurrentIndex();
@@ -146,20 +153,37 @@ export function WheelSpinner({
       }
     }, duration + 100); // Add 100ms buffer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSpinning, participants.length, onSpinStart, spinDuration, pollCurrentIndex]);
+  }, [isSpinning, participants, onSpinStart, spinDuration, pollCurrentIndex]);
+
+  // Recolor the existing wheel on theme change, so a spin in progress keeps going
+  useEffect(() => {
+    isDarkRef.current = isDark;
+    const wheel = wheelRef.current;
+    if (!wheel) return;
+
+    const { colors, borderColor, lineColor } = getWheelTheme(isDark);
+    wheel.borderColor = borderColor;
+    wheel.lineColor = lineColor;
+    wheel.itemBackgroundColors = [...colors];
+    wheel.items.forEach((item, index) => {
+      item.backgroundColor = colors[index % colors.length];
+    });
+  }, [isDark]);
 
   // Initialize wheel
   useEffect(() => {
     setMounted(true);
-    
+    let cancelled = false;
+
     const initWheel = async (): Promise<void> => {
       if (!containerRef.current || participants.length === 0) return;
 
       // Dynamically import spin-wheel (it's a vanilla JS library)
       const { Wheel } = await import('spin-wheel');
 
-      // Clear previous wheel
-      containerRef.current.innerHTML = '';
+      if (cancelled || !containerRef.current) return;
+
+      const { colors, borderColor, lineColor } = getWheelTheme(isDarkRef.current);
 
       // Create items for the wheel
       const items = participants.map((name, index) => ({
@@ -177,9 +201,9 @@ export function WheelSpinner({
       // Create wheel props
       const props = {
         items,
-        borderColor: resolvedTheme === 'dark' ? '#374151' : '#e5e7eb',
+        borderColor,
         borderWidth: 2,
-        lineColor: resolvedTheme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+        lineColor,
         lineWidth: 1,
         itemLabelFont: 'sans-serif',
         itemLabelFontSizeMax: 20,
@@ -196,7 +220,7 @@ export function WheelSpinner({
         rotation: initialRotation,
         itemBackgroundColors: [...colors],
         isInteractive: false,
-        onRest: handleSpinEnd,
+        onRest: (): void => handleSpinEndRef.current(),
         onSpin: handleSpinStartInternal,
         onCurrentIndexChange: handleIndexChange,
       };
@@ -208,6 +232,9 @@ export function WheelSpinner({
     initWheel();
 
     return (): void => {
+      cancelled = true;
+      wheelRef.current?.remove();
+      wheelRef.current = null;
       // Cleanup safety timeout
       if (safetyTimeoutRef.current) {
         clearTimeout(safetyTimeoutRef.current);
@@ -219,7 +246,7 @@ export function WheelSpinner({
         animationFrameRef.current = null;
       }
     };
-  }, [participants, colors, resolvedTheme, handleSpinEnd, handleSpinStartInternal, handleIndexChange]);
+  }, [participants, handleSpinStartInternal, handleIndexChange]);
 
   if (!mounted) {
     return (
