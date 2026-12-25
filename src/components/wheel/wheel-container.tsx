@@ -149,8 +149,12 @@ export function WheelContainer({
   const handleJoin = useCallback(
     (username: string): void => {
       if (status === 'open') {
-        addParticipant(username);
-        toast.success(`${username} joined the wheel!`);
+        const result = addParticipant(username);
+        if (result === 'added') {
+          toast.success(`${username} joined the wheel!`);
+        } else if (result === 'full') {
+          toast.error(`${username} couldn't join: the wheel is full.`);
+        }
       }
     },
     [status, addParticipant]

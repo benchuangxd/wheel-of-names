@@ -27,11 +27,13 @@ export interface WheelState {
   readonly isLoading: boolean;
 }
 
+export type AddParticipantResult = 'added' | 'duplicate' | 'full' | 'invalid';
+
 export interface WheelActions {
   readonly open: () => void;
   readonly close: () => void;
   readonly reset: () => void;
-  readonly addParticipant: (name: string) => void;
+  readonly addParticipant: (name: string) => AddParticipantResult;
   readonly removeParticipant: (name: string) => void;
   readonly removeAllInstances: (name: string) => void;
   readonly setParticipants: (participants: readonly string[]) => void;

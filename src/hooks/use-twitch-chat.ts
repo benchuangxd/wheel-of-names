@@ -54,12 +54,21 @@ export function useTwitchChat({
     [onJoin, onOpenWheel, onCloseWheel]
   );
 
+  // Keep the newest handler in a ref so changing it never restarts the chat connection
+  const handleCommandRef = useRef(handleCommand);
   useEffect(() => {
+    handleCommandRef.current = handleCommand;
+  }, [handleCommand]);
+
+  useEffect(() => {
+    let cancelled = false;
+
     const initComfy = async (): Promise<void> => {
       try {
         if (typeof window === 'undefined') return;
 
         const ComfyJS = (await import('comfy.js')).default;
+        if (cancelled) return;
         comfyRef.current = ComfyJS;
 
         ComfyJS.onCommand = (
@@ -68,7 +77,7 @@ export function useTwitchChat({
           _message: string,
           flags: TwitchFlags
         ): void => {
-          handleCommand(user, command, flags);
+          handleCommandRef.current(user, command, flags);
         };
 
         ComfyJS.onConnected = (): void => {
@@ -91,11 +100,13 @@ export function useTwitchChat({
     void initComfy();
 
     return (): void => {
+      cancelled = true;
       if (comfyRef.current) {
         comfyRef.current.Disconnect();
+        comfyRef.current = null;
       }
     };
-  }, [channel, handleCommand]);
+  }, [channel]);
 
   return { isConnected, error };
 }
