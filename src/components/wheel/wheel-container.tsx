@@ -191,7 +191,7 @@ export function WheelContainer({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-6 lg:min-h-[700px]">
       {/* Wheel Section - Takes up 8 or 9 columns on large screens */}
       <Card className="lg:col-span-8 xl:col-span-9 flex flex-col border-muted shadow-sm lg:h-full">
-        <CardContent className="flex-1 p-4 flex items-center justify-center bg-muted/5 min-h-0">
+        <CardContent className="flex-1 wheel-backdrop rounded-xl p-4 flex items-center justify-center min-h-0">
           <div className="w-full h-full flex items-center justify-center overflow-hidden">
             <WheelSpinner
               participants={displayedParticipants}

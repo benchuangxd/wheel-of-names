@@ -18,15 +18,10 @@ export const TWITCH_COMMANDS = {
   CLOSE_WHEEL: 'closewheel',
 } as const;
 
+// Blue, green, yellow, purple
 export const WHEEL_COLORS = {
-  light: [
-    '#ef4444', '#f97316', '#eab308', '#22c55e',
-    '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899',
-  ],
-  dark: [
-    '#dc2626', '#ea580c', '#ca8a04', '#16a34a',
-    '#0891b2', '#2563eb', '#7c3aed', '#db2777',
-  ],
+  light: ['#73b4ee', '#8be8b2', '#f9e27c', '#bd85d4'],
+  dark: ['#64a8e3', '#82e2a8', '#f4dc70', '#ab73c2'],
 } as const;
 
 export const DEFAULT_WHEEL_SETTINGS = {

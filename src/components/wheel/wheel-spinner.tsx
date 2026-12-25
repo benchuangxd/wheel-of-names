@@ -5,6 +5,13 @@ import { useRef, useEffect, useCallback, useState } from 'react';
 import { useTheme } from 'next-themes';
 import type { Wheel as SpinWheel } from 'spin-wheel';
 import { WHEEL_COLORS } from '@/config/constants';
+import {
+  getLabelSize,
+  getRestingRotation,
+  getSliceColor,
+  getSpinRotation,
+  POINTER_ANGLE,
+} from '@/lib/wheel-geometry';
 
 interface WheelSpinnerProps {
   readonly participants: readonly string[];
@@ -14,14 +21,18 @@ interface WheelSpinnerProps {
   readonly spinDuration?: number;
 }
 
-function getWheelTheme(isDark: boolean): {
-  readonly colors: readonly string[];
-  readonly borderColor: string;
-  readonly lineColor: string;
-} {
-  return isDark
-    ? { colors: WHEEL_COLORS.dark, borderColor: '#374151', lineColor: 'rgba(255,255,255,0.1)' }
-    : { colors: WHEEL_COLORS.light, borderColor: '#e5e7eb', lineColor: 'rgba(0,0,0,0.1)' };
+function getWheelColors(isDark: boolean): readonly string[] {
+  return isDark ? WHEEL_COLORS.dark : WHEEL_COLORS.light;
+}
+
+const FONT_TIMEOUT_MS = 2000;
+
+/** Canvas text does not redraw when a web font arrives, so wait for it, but never for long. */
+async function waitForFont(fontFamily: string): Promise<void> {
+  await Promise.race([
+    document.fonts?.load(`20px ${fontFamily}`).catch(() => []),
+    new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS)),
+  ]);
 }
 
 export function WheelSpinner({
@@ -137,8 +148,13 @@ export function WheelSpinner({
     const power = spinDuration <= 5 ? 3 : 4; // Moderate easing
     const easeOut = (t: number): number => 1 - Math.pow(1 - t, power);
 
-    // Spin to the winner (index, duration, spinToCenter, revolutions, direction, easing)
-    wheelRef.current.spinToItem(winnerIndex, duration, true, revolutions, 1, easeOut);
+    // Stop at a random point inside the winner's slice
+    const wheel = wheelRef.current;
+    wheel.spinTo(
+      getSpinRotation(wheel.rotation, winnerIndex, participants.length, revolutions),
+      duration,
+      easeOut
+    );
 
     // Start polling current index for tick sounds
     pollCurrentIndex();
@@ -161,12 +177,9 @@ export function WheelSpinner({
     const wheel = wheelRef.current;
     if (!wheel) return;
 
-    const { colors, borderColor, lineColor } = getWheelTheme(isDark);
-    wheel.borderColor = borderColor;
-    wheel.lineColor = lineColor;
-    wheel.itemBackgroundColors = [...colors];
+    const colors = getWheelColors(isDark);
     wheel.items.forEach((item, index) => {
-      item.backgroundColor = colors[index % colors.length];
+      item.backgroundColor = getSliceColor(index, wheel.items.length, colors);
     });
   }, [isDark]);
 
@@ -179,46 +192,37 @@ export function WheelSpinner({
       if (!containerRef.current || participants.length === 0) return;
 
       // Dynamically import spin-wheel (it's a vanilla JS library)
-      const { Wheel } = await import('spin-wheel');
+      const { fontFamily } = getComputedStyle(containerRef.current);
+      const [{ Wheel }] = await Promise.all([import('spin-wheel'), waitForFont(fontFamily)]);
 
       if (cancelled || !containerRef.current) return;
 
-      const { colors, borderColor, lineColor } = getWheelTheme(isDarkRef.current);
+      const colors = getWheelColors(isDarkRef.current);
 
       // Create items for the wheel
       const items = participants.map((name, index) => ({
         label: name.length > 15 ? name.substring(0, 12) + '...' : name,
-        backgroundColor: colors[index % colors.length],
-        labelColor: '#ffffff',
+        backgroundColor: getSliceColor(index, participants.length, colors),
       }));
-
-      // Calculate initial rotation to align pointer between segments
-      // With N segments, each segment is 360/N degrees
-      // To point between segments, offset by half a segment: 180/N degrees
-      const numSegments = participants.length;
-      const initialRotation = numSegments > 0 ? 180 / numSegments : 0;
 
       // Create wheel props
       const props = {
         items,
-        borderColor,
-        borderWidth: 2,
-        lineColor,
-        lineWidth: 1,
-        itemLabelFont: 'sans-serif',
-        itemLabelFontSizeMax: 20,
-        itemLabelRadius: 0.88,
-        itemLabelRadiusMax: 0.35,
+        borderWidth: 0,
+        lineWidth: 0,
+        itemLabelFont: fontFamily,
+        itemLabelFontSizeMax: getLabelSize(participants.length),
+        itemLabelRadius: 0.91,
+        itemLabelRadiusMax: 0.26,
         itemLabelRotation: 0,
         itemLabelAlign: 'right',
-        itemLabelColors: ['#ffffff'],
+        itemLabelColors: ['#111111'],
         itemLabelBaselineOffset: -0.07,
         rotationSpeedMax: 4000,
         rotationResistance: 0,
-        radius: 0.95,
-        pointerAngle: 90,
-        rotation: initialRotation,
-        itemBackgroundColors: [...colors],
+        radius: 1,
+        pointerAngle: POINTER_ANGLE,
+        rotation: getRestingRotation(0, participants.length, 0.5),
         isInteractive: false,
         onRest: (): void => handleSpinEndRef.current(),
         onSpin: handleSpinStartInternal,
@@ -272,23 +276,36 @@ export function WheelSpinner({
       aria-label={isSpinning ? 'Wheel is spinning' : 'Click to spin the wheel'}
     >
       {/* Wheel container */}
-      <div
-        ref={containerRef}
-        className="w-[96%] h-[96%]"
-      />
-      
-      {/* Pointer - right side */}
-      <div
-        className="absolute right-2 top-1/2 -translate-y-1/2 z-10"
-        style={{
-          width: 0,
-          height: 0,
-          borderTop: '15px solid transparent',
-          borderBottom: '15px solid transparent',
-          borderRight: `25px solid ${resolvedTheme === 'dark' ? '#f59e0b' : '#f97316'}`,
-          filter: 'drop-shadow(-2px 0 2px rgba(0,0,0,0.3))',
-        }}
-      />
+      <div ref={containerRef} className="w-[92%] h-[92%] font-wheel" />
+
+      {participants.length > 0 && (
+        <>
+          <div className="wheel-shading absolute inset-[4%] rounded-full pointer-events-none" />
+          {/* Hub */}
+          <div className="absolute inset-[40.6%] rounded-full bg-white pointer-events-none" />
+        </>
+      )}
+
+      {/* Pointer */}
+      <svg
+        viewBox="0 0 64 56"
+        aria-hidden="true"
+        className="absolute right-0 top-1/2 z-10 w-[7.8%] -translate-y-1/2 drop-shadow-md pointer-events-none"
+      >
+        <defs>
+          <linearGradient id="pointer-top" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#a8e8ff" />
+            <stop offset="1" stopColor="#4f9dd6" />
+          </linearGradient>
+          <linearGradient id="pointer-bottom" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#4e94cb" />
+            <stop offset="1" stopColor="#214f84" />
+          </linearGradient>
+        </defs>
+        <path d="M2 28 60 4Q54 16 53 28Z" fill="url(#pointer-top)" />
+        <path d="M2 28H53Q54 40 60 52Z" fill="url(#pointer-bottom)" />
+        <path d="M5 27 59 5.5 57 10.5 12 27Z" fill="#d8f9ff" opacity="0.8" />
+      </svg>
 
       {/* Empty state */}
       {participants.length === 0 && (

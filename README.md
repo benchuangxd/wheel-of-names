@@ -21,7 +21,7 @@ A professional, interactive wheel of names application for Twitch streamers. Let
 - 🏆 **Winner Dialog** - Announcement with options to Close, Remove winner, or Remove All instances
 - ✏️ **Editable Wheel Title** - Customize your wheel title directly in the header
 - 🔀 **Shuffle Feature** - Randomize participant order with Fisher-Yates algorithm
-- 🎨 **Theme-Aware Colors** - 8-color palette that adapts to light/dark mode
+- 🎨 **Theme-Aware Colors** - 4-color palette that adapts to light/dark mode
 
 ### User Experience
 - 🚀 **Fast Spin Animation** - Exciting fast start with smooth slowdown

@@ -19,6 +19,7 @@ export const toast = {
 
 interface FakeWheelProps {
   readonly items: { label: string; backgroundColor: string }[];
+  readonly rotation: number;
   readonly onRest: () => void;
 }
 
@@ -26,11 +27,13 @@ export class FakeWheel {
   static all: FakeWheel[] = [];
   items: FakeWheelProps['items'];
   onRest: () => void;
-  spinToItem = mock((_index: number): void => {});
+  rotation: number;
+  spinTo = mock((_rotation: number): void => {});
   remove = mock((): void => {});
 
   constructor(_container: HTMLElement, props: FakeWheelProps) {
     this.items = props.items;
+    this.rotation = props.rotation;
     this.onRest = props.onRest;
     FakeWheel.all.push(this);
   }

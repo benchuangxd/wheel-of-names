@@ -20,7 +20,7 @@ async function startSpin(): Promise<{ view: ReturnType<typeof render>; wheel: Fa
   await settle();
   const wheel = FakeWheel.all.at(-1);
   if (!wheel) throw new Error('No wheel was created');
-  expect(wheel.spinToItem).toHaveBeenCalledTimes(1);
+  expect(wheel.spinTo).toHaveBeenCalledTimes(1);
   return { view, wheel };
 }
 
