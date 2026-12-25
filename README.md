@@ -104,7 +104,7 @@ Access the settings dialog by clicking the **"Customize"** button in the header.
 |---------|-------|---------|-------------|
 | **Volume** | 0-100% | 70% | Sound effect volume (tick + applause) |
 | **Spin Time** | 1-30s | 10s | How long the wheel spins |
-| **Max Visible** | 1-200 | 100 | Maximum participants shown on wheel |
+| **Max Visible** | 1-200 | 100 | Maximum participants shown on wheel; everyone can still win |
 
 **Note:** All settings are saved automatically in your browser's local storage.
 

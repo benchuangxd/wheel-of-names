@@ -145,6 +145,9 @@ export function WheelSettingsDialog({
                 {maxVisible}
               </span>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Every name has the same chance of winning, even if it isn&apos;t shown.
+            </p>
             <Slider
               id="max-visible"
               min={1}

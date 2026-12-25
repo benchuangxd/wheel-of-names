@@ -195,6 +195,7 @@ export function WheelContainer({
           <div className="w-full h-full flex items-center justify-center overflow-hidden">
             <WheelSpinner
               participants={displayedParticipants}
+              entries={validParticipants}
               onSpinStart={handleSpinStart}
               onSpinEnd={handleSpinEnd}
               onSegmentChange={playTick}
