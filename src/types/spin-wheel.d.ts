@@ -46,6 +46,7 @@ declare module 'spin-wheel' {
     borderColor: string;
     lineColor: string;
     itemBackgroundColors: string[];
+    itemLabelFontSizeMax: number;
 
     getCurrentIndex(): number;
     init(props?: WheelProps): void;

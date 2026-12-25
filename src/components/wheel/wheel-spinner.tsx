@@ -3,7 +3,7 @@
 import type { JSX } from 'react';
 import { useRef, useEffect, useCallback, useState } from 'react';
 import { useTheme } from 'next-themes';
-import type { Wheel as SpinWheel } from 'spin-wheel';
+import type { Wheel as SpinWheel, WheelItem } from 'spin-wheel';
 import { WHEEL_COLORS } from '@/config/constants';
 import {
   getLabelSize,
@@ -21,8 +21,12 @@ interface WheelSpinnerProps {
   readonly spinDuration?: number;
 }
 
-function getWheelColors(isDark: boolean): readonly string[] {
-  return isDark ? WHEEL_COLORS.dark : WHEEL_COLORS.light;
+function getWheelItems(participants: readonly string[], isDark: boolean): WheelItem[] {
+  const colors = isDark ? WHEEL_COLORS.dark : WHEEL_COLORS.light;
+  return participants.map((name, index) => ({
+    label: name.length > 15 ? name.substring(0, 12) + '...' : name,
+    backgroundColor: getSliceColor(index, participants.length, colors),
+  }));
 }
 
 const FONT_TIMEOUT_MS = 2000;
@@ -58,7 +62,8 @@ export function WheelSpinner({
   const lastTickTimeRef = useRef<number>(0);
 
   const isDark = resolvedTheme === 'dark';
-  const isDarkRef = useRef(isDark);
+  const hasParticipants = participants.length > 0;
+  const latestRef = useRef({ participants, isDark });
 
   // Handle internal spin start
   const handleSpinStartInternal = useCallback((): void => {
@@ -171,17 +176,15 @@ export function WheelSpinner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSpinning, participants, onSpinStart, spinDuration, pollCurrentIndex]);
 
-  // Recolor the existing wheel on theme change, so a spin in progress keeps going
+  // Update the existing wheel, so it keeps its position when names or theme change
   useEffect(() => {
-    isDarkRef.current = isDark;
+    latestRef.current = { participants, isDark };
     const wheel = wheelRef.current;
-    if (!wheel) return;
+    if (!wheel || participants.length === 0) return;
 
-    const colors = getWheelColors(isDark);
-    wheel.items.forEach((item, index) => {
-      item.backgroundColor = getSliceColor(index, wheel.items.length, colors);
-    });
-  }, [isDark]);
+    wheel.itemLabelFontSizeMax = getLabelSize(participants.length);
+    wheel.items = getWheelItems(participants, isDark);
+  }, [participants, isDark]);
 
   // Initialize wheel
   useEffect(() => {
@@ -189,7 +192,7 @@ export function WheelSpinner({
     let cancelled = false;
 
     const initWheel = async (): Promise<void> => {
-      if (!containerRef.current || participants.length === 0) return;
+      if (!containerRef.current || !hasParticipants) return;
 
       // Dynamically import spin-wheel (it's a vanilla JS library)
       const { fontFamily } = getComputedStyle(containerRef.current);
@@ -197,32 +200,26 @@ export function WheelSpinner({
 
       if (cancelled || !containerRef.current) return;
 
-      const colors = getWheelColors(isDarkRef.current);
-
-      // Create items for the wheel
-      const items = participants.map((name, index) => ({
-        label: name.length > 15 ? name.substring(0, 12) + '...' : name,
-        backgroundColor: getSliceColor(index, participants.length, colors),
-      }));
+      const { participants: names, isDark: dark } = latestRef.current;
 
       // Create wheel props
       const props = {
-        items,
+        items: getWheelItems(names, dark),
         borderWidth: 0,
         lineWidth: 0,
         itemLabelFont: fontFamily,
-        itemLabelFontSizeMax: getLabelSize(participants.length),
+        itemLabelFontSizeMax: getLabelSize(names.length),
         itemLabelRadius: 0.91,
         itemLabelRadiusMax: 0.26,
         itemLabelRotation: 0,
         itemLabelAlign: 'right',
-        itemLabelColors: ['#111111'],
+        itemLabelColors: ['#ffffff'],
         itemLabelBaselineOffset: -0.07,
         rotationSpeedMax: 4000,
         rotationResistance: 0,
         radius: 1,
         pointerAngle: POINTER_ANGLE,
-        rotation: getRestingRotation(0, participants.length, 0.5),
+        rotation: getRestingRotation(0, names.length, 0.5),
         isInteractive: false,
         onRest: (): void => handleSpinEndRef.current(),
         onSpin: handleSpinStartInternal,
@@ -250,7 +247,7 @@ export function WheelSpinner({
         animationFrameRef.current = null;
       }
     };
-  }, [participants, handleSpinStartInternal, handleIndexChange]);
+  }, [mounted, hasParticipants, handleSpinStartInternal, handleIndexChange]);
 
   if (!mounted) {
     return (
@@ -286,26 +283,18 @@ export function WheelSpinner({
         </>
       )}
 
-      {/* Pointer */}
-      <svg
-        viewBox="0 0 64 56"
-        aria-hidden="true"
-        className="absolute right-0 top-1/2 z-10 w-[7.8%] -translate-y-1/2 drop-shadow-md pointer-events-none"
-      >
-        <defs>
-          <linearGradient id="pointer-top" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#a8e8ff" />
-            <stop offset="1" stopColor="#4f9dd6" />
-          </linearGradient>
-          <linearGradient id="pointer-bottom" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#4e94cb" />
-            <stop offset="1" stopColor="#214f84" />
-          </linearGradient>
-        </defs>
-        <path d="M2 28 60 4Q54 16 53 28Z" fill="url(#pointer-top)" />
-        <path d="M2 28H53Q54 40 60 52Z" fill="url(#pointer-bottom)" />
-        <path d="M5 27 59 5.5 57 10.5 12 27Z" fill="#d8f9ff" opacity="0.8" />
-      </svg>
+      {/* Pointer - right side */}
+      <div
+        className="absolute right-0 sm:right-2 top-1/2 -translate-y-1/2 z-10 pointer-events-none"
+        style={{
+          width: 0,
+          height: 0,
+          borderTop: '15px solid transparent',
+          borderBottom: '15px solid transparent',
+          borderRight: `25px solid ${resolvedTheme === 'dark' ? '#f59e0b' : '#f97316'}`,
+          filter: 'drop-shadow(-2px 0 2px rgba(0,0,0,0.3))',
+        }}
+      />
 
       {/* Empty state */}
       {participants.length === 0 && (

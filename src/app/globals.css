@@ -101,17 +101,6 @@
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.wheel-backdrop {
-  background: linear-gradient(120deg, #e6f2fa, #f6f4fa 55%, #f7e8f3);
-}
-
-.dark .wheel-backdrop {
-  background:
-    radial-gradient(circle at 0 0, #1f3a48, transparent 65%),
-    radial-gradient(circle at 100% 0, #41243c, transparent 65%),
-    linear-gradient(to bottom, #25242f, #111114 75%);
-}
-
 @layer base {
   * {
     @apply border-border;
