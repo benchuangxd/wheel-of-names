@@ -52,16 +52,16 @@ test('changing theme mid-spin recolors the same wheel and still picks a winner',
   expect(FakeWheel.all.at(-1)).toBe(wheel);
 });
 
-test('a viewer joining mid-spin appears on the wheel only after it stops', async () => {
+test('entries stay closed during a spin, even if the streamer types !openwheel', async () => {
   const { wheel } = await startSpin();
   await act(async () => comfy.onCommand('streamer', 'openwheel', '', BROADCASTER));
   await act(async () => comfy.onCommand('c', 'join', '', VIEWER));
-  await settle();
+  await finishSpin(wheel);
   expect(wheel.items.map((item) => item.label)).toEqual(['a', 'b']);
 
-  await finishSpin(wheel);
-  expect(screen.getByText(/We Have a Winner/)).toBeTruthy();
-  expect(FakeWheel.all.at(-1)).toBe(wheel);
+  await act(async () => comfy.onCommand('streamer', 'openwheel', '', BROADCASTER));
+  await act(async () => comfy.onCommand('c', 'join', '', VIEWER));
+  await settle();
   expect(wheel.items.map((item) => item.label)).toEqual(['a', 'b', 'c']);
 });
 

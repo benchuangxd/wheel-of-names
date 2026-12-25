@@ -149,9 +149,14 @@ export function WheelContainer({
   );
 
   const handleOpenWheel = useCallback((): void => {
+    // The button is disabled during a spin, but !openwheel can still arrive from chat
+    if (isSpinning) {
+      toast.info('Entries stay closed while the wheel is spinning.');
+      return;
+    }
     open();
     toast.info('Wheel is now open! Type !join to participate.');
-  }, [open]);
+  }, [isSpinning, open]);
 
   const handleCloseWheel = useCallback((): void => {
     close();
