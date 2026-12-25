@@ -20,7 +20,7 @@ async function startSpin(): Promise<{ view: ReturnType<typeof render>; wheel: Fa
   await settle();
   const wheel = FakeWheel.all.at(-1);
   if (!wheel) throw new Error('No wheel was created');
-  expect(wheel.spinToItem).toHaveBeenCalledTimes(1);
+  expect(wheel.spinTo).toHaveBeenCalledTimes(1);
   return { view, wheel };
 }
 
@@ -57,12 +57,25 @@ test('a viewer joining mid-spin appears on the wheel only after it stops', async
   await act(async () => comfy.onCommand('streamer', 'openwheel', '', BROADCASTER));
   await act(async () => comfy.onCommand('c', 'join', '', VIEWER));
   await settle();
-  expect(FakeWheel.all.at(-1)).toBe(wheel);
+  expect(wheel.items.map((item) => item.label)).toEqual(['a', 'b']);
 
   await finishSpin(wheel);
   expect(screen.getByText(/We Have a Winner/)).toBeTruthy();
-  expect(wheel.remove).toHaveBeenCalledTimes(1);
-  expect(FakeWheel.all.at(-1)?.items.map((item) => item.label)).toEqual(['a', 'b', 'c']);
+  expect(FakeWheel.all.at(-1)).toBe(wheel);
+  expect(wheel.items.map((item) => item.label)).toEqual(['a', 'b', 'c']);
+});
+
+test('removing the winner keeps the wheel where it stopped', async () => {
+  const { wheel } = await startSpin();
+  const stoppedAt = wheel.spinTo.mock.calls[0]?.[0] ?? 0;
+  wheel.rotation = stoppedAt;
+  await finishSpin(wheel);
+  fireEvent.click(screen.getByText('Remove'));
+  await settle();
+
+  expect(wheel.items).toHaveLength(1);
+  expect(FakeWheel.all.at(-1)).toBe(wheel);
+  expect(wheel.rotation).toBe(stoppedAt);
 });
 
 test('removes the wheel when leaving the page', async () => {

@@ -2,9 +2,12 @@ import type { JSX, ReactNode } from 'react';
 import type { Metadata } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
+import { Quicksand } from 'next/font/google';
 import { ThemeProvider } from '@/providers/theme-provider';
 import { Toaster } from 'sonner';
 import './globals.css';
+
+const quicksand = Quicksand({ subsets: ['latin'], weight: '500', variable: '--font-quicksand' });
 
 export const metadata: Metadata = {
   title: 'Twitch Wheel of Names',
@@ -28,7 +31,7 @@ export default function RootLayout({ children }: RootLayoutProps): JSX.Element {
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${GeistSans.variable} ${GeistMono.variable} font-sans antialiased`}
+        className={`${GeistSans.variable} ${GeistMono.variable} ${quicksand.variable} font-sans antialiased`}
       >
         <ThemeProvider
           attribute="class"

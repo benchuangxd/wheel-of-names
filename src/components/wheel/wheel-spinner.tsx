@@ -3,8 +3,15 @@
 import type { JSX } from 'react';
 import { useRef, useEffect, useCallback, useState } from 'react';
 import { useTheme } from 'next-themes';
-import type { Wheel as SpinWheel } from 'spin-wheel';
+import type { Wheel as SpinWheel, WheelItem } from 'spin-wheel';
 import { WHEEL_COLORS } from '@/config/constants';
+import {
+  getLabelSize,
+  getRestingRotation,
+  getSliceColor,
+  getSpinRotation,
+  POINTER_ANGLE,
+} from '@/lib/wheel-geometry';
 
 interface WheelSpinnerProps {
   readonly participants: readonly string[];
@@ -14,14 +21,22 @@ interface WheelSpinnerProps {
   readonly spinDuration?: number;
 }
 
-function getWheelTheme(isDark: boolean): {
-  readonly colors: readonly string[];
-  readonly borderColor: string;
-  readonly lineColor: string;
-} {
-  return isDark
-    ? { colors: WHEEL_COLORS.dark, borderColor: '#374151', lineColor: 'rgba(255,255,255,0.1)' }
-    : { colors: WHEEL_COLORS.light, borderColor: '#e5e7eb', lineColor: 'rgba(0,0,0,0.1)' };
+function getWheelItems(participants: readonly string[], isDark: boolean): WheelItem[] {
+  const colors = isDark ? WHEEL_COLORS.dark : WHEEL_COLORS.light;
+  return participants.map((name, index) => ({
+    label: name.length > 15 ? name.substring(0, 12) + '...' : name,
+    backgroundColor: getSliceColor(index, participants.length, colors),
+  }));
+}
+
+const FONT_TIMEOUT_MS = 2000;
+
+/** Canvas text does not redraw when a web font arrives, so wait for it, but never for long. */
+async function waitForFont(fontFamily: string): Promise<void> {
+  await Promise.race([
+    document.fonts?.load(`20px ${fontFamily}`).catch(() => []),
+    new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS)),
+  ]);
 }
 
 export function WheelSpinner({
@@ -47,7 +62,8 @@ export function WheelSpinner({
   const lastTickTimeRef = useRef<number>(0);
 
   const isDark = resolvedTheme === 'dark';
-  const isDarkRef = useRef(isDark);
+  const hasParticipants = participants.length > 0;
+  const latestRef = useRef({ participants, isDark });
 
   // Handle internal spin start
   const handleSpinStartInternal = useCallback((): void => {
@@ -137,8 +153,13 @@ export function WheelSpinner({
     const power = spinDuration <= 5 ? 3 : 4; // Moderate easing
     const easeOut = (t: number): number => 1 - Math.pow(1 - t, power);
 
-    // Spin to the winner (index, duration, spinToCenter, revolutions, direction, easing)
-    wheelRef.current.spinToItem(winnerIndex, duration, true, revolutions, 1, easeOut);
+    // Stop at a random point inside the winner's slice
+    const wheel = wheelRef.current;
+    wheel.spinTo(
+      getSpinRotation(wheel.rotation, winnerIndex, participants.length, revolutions),
+      duration,
+      easeOut
+    );
 
     // Start polling current index for tick sounds
     pollCurrentIndex();
@@ -155,20 +176,15 @@ export function WheelSpinner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSpinning, participants, onSpinStart, spinDuration, pollCurrentIndex]);
 
-  // Recolor the existing wheel on theme change, so a spin in progress keeps going
+  // Update the existing wheel, so it keeps its position when names or theme change
   useEffect(() => {
-    isDarkRef.current = isDark;
+    latestRef.current = { participants, isDark };
     const wheel = wheelRef.current;
-    if (!wheel) return;
+    if (!wheel || participants.length === 0) return;
 
-    const { colors, borderColor, lineColor } = getWheelTheme(isDark);
-    wheel.borderColor = borderColor;
-    wheel.lineColor = lineColor;
-    wheel.itemBackgroundColors = [...colors];
-    wheel.items.forEach((item, index) => {
-      item.backgroundColor = colors[index % colors.length];
-    });
-  }, [isDark]);
+    wheel.itemLabelFontSizeMax = getLabelSize(participants.length);
+    wheel.items = getWheelItems(participants, isDark);
+  }, [participants, isDark]);
 
   // Initialize wheel
   useEffect(() => {
@@ -176,49 +192,34 @@ export function WheelSpinner({
     let cancelled = false;
 
     const initWheel = async (): Promise<void> => {
-      if (!containerRef.current || participants.length === 0) return;
+      if (!containerRef.current || !hasParticipants) return;
 
       // Dynamically import spin-wheel (it's a vanilla JS library)
-      const { Wheel } = await import('spin-wheel');
+      const { fontFamily } = getComputedStyle(containerRef.current);
+      const [{ Wheel }] = await Promise.all([import('spin-wheel'), waitForFont(fontFamily)]);
 
       if (cancelled || !containerRef.current) return;
 
-      const { colors, borderColor, lineColor } = getWheelTheme(isDarkRef.current);
-
-      // Create items for the wheel
-      const items = participants.map((name, index) => ({
-        label: name.length > 15 ? name.substring(0, 12) + '...' : name,
-        backgroundColor: colors[index % colors.length],
-        labelColor: '#ffffff',
-      }));
-
-      // Calculate initial rotation to align pointer between segments
-      // With N segments, each segment is 360/N degrees
-      // To point between segments, offset by half a segment: 180/N degrees
-      const numSegments = participants.length;
-      const initialRotation = numSegments > 0 ? 180 / numSegments : 0;
+      const { participants: names, isDark: dark } = latestRef.current;
 
       // Create wheel props
       const props = {
-        items,
-        borderColor,
-        borderWidth: 2,
-        lineColor,
-        lineWidth: 1,
-        itemLabelFont: 'sans-serif',
-        itemLabelFontSizeMax: 20,
-        itemLabelRadius: 0.88,
-        itemLabelRadiusMax: 0.35,
+        items: getWheelItems(names, dark),
+        borderWidth: 0,
+        lineWidth: 0,
+        itemLabelFont: fontFamily,
+        itemLabelFontSizeMax: getLabelSize(names.length),
+        itemLabelRadius: 0.91,
+        itemLabelRadiusMax: 0.26,
         itemLabelRotation: 0,
         itemLabelAlign: 'right',
         itemLabelColors: ['#ffffff'],
         itemLabelBaselineOffset: -0.07,
         rotationSpeedMax: 4000,
         rotationResistance: 0,
-        radius: 0.95,
-        pointerAngle: 90,
-        rotation: initialRotation,
-        itemBackgroundColors: [...colors],
+        radius: 1,
+        pointerAngle: POINTER_ANGLE,
+        rotation: getRestingRotation(0, names.length, 0.5),
         isInteractive: false,
         onRest: (): void => handleSpinEndRef.current(),
         onSpin: handleSpinStartInternal,
@@ -246,11 +247,11 @@ export function WheelSpinner({
         animationFrameRef.current = null;
       }
     };
-  }, [participants, handleSpinStartInternal, handleIndexChange]);
+  }, [mounted, hasParticipants, handleSpinStartInternal, handleIndexChange]);
 
   if (!mounted) {
     return (
-      <div className="flex items-center justify-center w-full h-full max-w-full max-h-full aspect-square" style={{ maxWidth: 'min(650px, 100%)', maxHeight: 'min(650px, 100%)' }}>
+      <div className="flex items-center justify-center w-full max-w-[650px] aspect-square">
         <div className="animate-pulse bg-muted rounded-full w-[90%] h-[90%]" />
       </div>
     );
@@ -258,8 +259,7 @@ export function WheelSpinner({
 
   return (
     <div
-      className="relative flex items-center justify-center cursor-pointer w-full h-full max-w-full max-h-full aspect-square"
-      style={{ maxWidth: 'min(650px, 100%)', maxHeight: 'min(650px, 100%)' }}
+      className="relative flex items-center justify-center cursor-pointer w-full max-w-[650px] aspect-square"
       onClick={handleSpin}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -272,14 +272,19 @@ export function WheelSpinner({
       aria-label={isSpinning ? 'Wheel is spinning' : 'Click to spin the wheel'}
     >
       {/* Wheel container */}
-      <div
-        ref={containerRef}
-        className="w-[96%] h-[96%]"
-      />
-      
+      <div ref={containerRef} className="w-[92%] h-[92%] font-wheel" />
+
+      {participants.length > 0 && (
+        <>
+          <div className="wheel-shading absolute inset-[4%] rounded-full pointer-events-none" />
+          {/* Hub */}
+          <div className="absolute inset-[40.6%] rounded-full bg-white pointer-events-none" />
+        </>
+      )}
+
       {/* Pointer - right side */}
       <div
-        className="absolute right-2 top-1/2 -translate-y-1/2 z-10"
+        className="absolute right-0 sm:right-2 top-1/2 -translate-y-1/2 z-10 pointer-events-none"
         style={{
           width: 0,
           height: 0,
